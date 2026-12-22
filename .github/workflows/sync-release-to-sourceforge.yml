@@ -1,0 +1,71 @@
+# Mirror GitHub Release assets to SourceForge FRS:
+#   /home/frs/project/hksr-mods/hksr-modhost/<TAG_NAME>/
+#   /home/frs/project/hksr-mods/hksr-modhost/latest/
+#
+# Required repository secret (Settings -> Secrets and variables -> Actions):
+#   SF_SSH_PRIVATE_KEY : Dedicated SSH private key whose .pub is registered at
+#                        https://sourceforge.net/auth/shell_services/
+
+name: Sync Release to SourceForge
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to re-sync to SourceForge (e.g. v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sync-sourceforge:
+    runs-on: ubuntu-latest
+    env:
+      SF_USER: ${{ vars.SF_USER || 'charl-ep' }}
+      SF_PROJECT: ${{ vars.SF_PROJECT || 'hksr-mods' }}
+      SF_SUBDIR: ${{ vars.SF_SUBDIR || 'hksr-modhost' }}
+      TAG_NAME: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Download GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-assets latest-assets
+          gh release download "$TAG_NAME" --repo "${{ github.repository }}" --dir release-assets
+          for f in manifest.json manifest.json.sig SHA256SUMS.txt; do
+            [ -f "release-assets/$f" ] && cp "release-assets/$f" "latest-assets/$f"
+          done
+          ls -lh release-assets
+
+      - name: Configure SSH for SourceForge FRS
+        env:
+          SF_SSH_PRIVATE_KEY: ${{ secrets.SF_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SF_SSH_PRIVATE_KEY" ]; then
+            echo "Missing SF_SSH_PRIVATE_KEY secret." >&2
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SF_SSH_PRIVATE_KEY" > ~/.ssh/sf_deploy_key
+          chmod 600 ~/.ssh/sf_deploy_key
+          ssh-keyscan -H frs.sourceforge.net >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Upload assets and latest manifest to SourceForge FRS
+        run: |
+          SSH_OPTS="-i ~/.ssh/sf_deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          REMOTE_DIR="/home/frs/project/${SF_PROJECT}/${SF_SUBDIR}"
+
+          # Ensure parent directories exist (leading '-' ignores already-exists errors)
+          printf -- '-mkdir %s\n-mkdir %s/%s\n-mkdir %s/latest\n' "$REMOTE_DIR" "$REMOTE_DIR" "$TAG_NAME" "$REMOTE_DIR" \
+            | sftp $SSH_OPTS -b - "${SF_USER}@frs.sourceforge.net"
+
+          # Upload tagged assets first, then update latest/ manifest pointer
+          rsync -avP -e "ssh $SSH_OPTS" release-assets/ "${SF_USER}@frs.sourceforge.net:${REMOTE_DIR}/${TAG_NAME}/"
+          if [ -f latest-assets/manifest.json ]; then
+            rsync -avP -e "ssh $SSH_OPTS" latest-assets/ "${SF_USER}@frs.sourceforge.net:${REMOTE_DIR}/latest/"
+          fi

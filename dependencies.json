@@ -1,0 +1,6 @@
+{
+  "minhook": {"repository": "TsudaKageyu/minhook", "revision": "c3fcafdc10146beb5919319d0683e44e3c30d537"},
+  "json": {"repository": "nlohmann/json", "version": "3.12.0", "revision": "55f93686c01528224f448c19128836e7df245f72"},
+  "imgui": {"repository": "ocornut/imgui", "version": "1.91.9b", "revision": "f5befd2d29e66809cd1110a152e375a7f1981f06"},
+  "monocypher": {"repository": "LoupVaillant/Monocypher", "version": "4.0.3", "revision": "ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f"}
+}
