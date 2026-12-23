@@ -187,7 +187,7 @@ void HostOverlay::ResetGraphics() noexcept {
 int HostOverlay::HandleWndProc(void* hwnd, std::uint32_t msg, std::uintptr_t wp, std::intptr_t lp) {
     if (!impl_)
         return 0;
-    // F7 toggles ModHost drawer (F1-F6 intentionally never touched).
+    // F7 toggles ModHost drawer.
     if (msg == WM_KEYDOWN && wp == VK_F7 && ((lp & (1ll << 30)) == 0)) {
         const bool next = !impl_->drawer_open.load(std::memory_order_acquire);
         impl_->drawer_open.store(next, std::memory_order_release);

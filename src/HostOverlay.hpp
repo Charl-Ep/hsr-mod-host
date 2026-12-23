@@ -48,7 +48,7 @@ struct HostUiActions {
 };
 
 // Stage 0 private-ImGuiContext overlay driven by DxgiBus (priority 300).
-// Toggle hotkey: F7 (never uses F1-F6).
+// Toggle hotkey: F7.
 class HostOverlay {
   public:
     HostOverlay() = default;

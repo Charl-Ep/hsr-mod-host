@@ -68,14 +68,14 @@ void TestEmptyPubKeyCheckDoesNotDeadlockAndToggleRestartFlag() {
     PluginLoaderTestAccess::SetSettings(loader, hs);
     PluginLoaderTestAccess::Discover(loader);
 
-    // 1. Regression test for [P1-07]: must NOT self-deadlock on state_mutex_!
+    // 1. CheckUpdatesAsync with no update sources must not self-deadlock on state_mutex_.
     loader.CheckUpdatesAsync();
     HostUiSnapshot snap = loader.BuildUiSnapshot();
     Check(!snap.update_checking, "update_checking must be reset to false");
     Check(snap.update_status.find("skipped") != std::string::npos,
           "update_status must report skipped when public key is empty");
 
-    // 2. Regression test for [P2-06]: enabled-at-startup mod not yet loaded must NOT show pending_restart!
+    // 2. Enabled-at-startup mod that has not been loaded yet must not report pending_restart.
     Check(snap.plugins.size() == 1 && snap.plugins[0].id == "mod-a", "discovered mod-a");
     Check(snap.plugins[0].enabled && !snap.plugins[0].loaded && !snap.plugins[0].pending_restart,
           "unloaded enabled-at-startup mod must NOT falsely report pending_restart");

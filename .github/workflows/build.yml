@@ -2,9 +2,21 @@ name: Build and package
 
 on:
   push:
-    branches: [master, main]
+    branches: [master]
+    paths-ignore: ['**.md', 'LICENSE']
   pull_request:
+    paths-ignore: ['**.md', 'LICENSE']
   workflow_dispatch:
+    inputs:
+      sdk_version:
+        description: 'Optional HksrApi version (e.g. 4.8.0) to also package HksrModHost-Starter ZIP'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -14,21 +26,38 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - name: Build, test, and package HksrModHost
+      - name: Build, test and package
         shell: pwsh
+        env:
+          SDK_VERSION: ${{ inputs.sdk_version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $vs) { throw 'MSVC installation not found' }
           & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          cmake -S . -B out/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          cmake --preset release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build out/release --parallel 2
+          cmake --build --preset release --parallel
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ctest --test-dir out/release -C Release --output-on-failure
+          ctest --preset release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cpack --config out/release/CPackConfig.cmake -C Release -B out/packages
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          if ($env:SDK_VERSION) {
+            $sdkUrl = "https://github.com/Charl-Ep/hsr-api/releases/download/v$($env:SDK_VERSION)/HksrApi-$($env:SDK_VERSION)-win64-Release.zip"
+            $sdkZip = "out/HksrApi.zip"
+            $sdkDir = (Resolve-Path out).Path + "/sdk-root"
+            Invoke-WebRequest -Uri $sdkUrl -OutFile $sdkZip
+            Expand-Archive -Path $sdkZip -DestinationPath $sdkDir -Force
+            # Reconfigure existing build dir in-place (zero recompilation) to emit Starter ZIP
+            cmake -S . -B out/release "-DHKSR_SDK_ROOT=$sdkDir"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            ctest --test-dir out/release -R modhost.package --output-on-failure
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            cpack --config out/release/CPackConfig.cmake -C Release -B out/packages
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: hsr-mod-host-win64-release

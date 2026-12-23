@@ -14,7 +14,7 @@ endif()
 string(REPLACE "\r" "" members "${members}")
 string(REPLACE "\n" ";" members "${members}")
 
-foreach(required Hksr.ModHost.dll include/hksr_mod_host.h
+foreach(required Hksr.ModHost.dll LICENSE README.md include/hksr_mod_host.h
                  licenses/minhook/LICENSE.txt licenses/imgui/LICENSE.txt
                  licenses/nlohmann-json/LICENSE.MIT licenses/monocypher/LICENCE.md)
     if(NOT "HksrModHost/${required}" IN_LIST members)
